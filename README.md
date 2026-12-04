@@ -7,11 +7,11 @@ Records the results of the **Bundesliga** ("Kings Bundliga": 18 teams, 34 rounds
 It never bets, types or logs in. It only reads the Results window.
 
 ## What it does
-- Each run reads the Results window ONCE, saves it on this computer, and EXITS at once (no timer, no waiting). Run it again within 12 minutes (the window keeps only the last 10 rounds = 15 minutes). There is no timer unless you ask for `loop`.
+- Each run reads the Results window ONCE, saves it on this computer, gives you 10 seconds to press U, and EXITS (no timer). Run it again within 12 minutes (the window keeps only the last 10 rounds = 15 minutes). There is no timer unless you ask for `loop`.
 - For every team it counts the **completed seasons in a row without a 1X** and whether the 1X has shown up in the season being played.
 - When a team has missed enough seasons for its **percentile band** (percentiles come from Catalogue D) and the 1X has not shown up yet this season, it prints a **SIGNAL** with the percentile range, seasons needed vs missed, weeks left and the stake target.
 - **Paper tracking**: every signal is recorded and later settled HIT / MISS / UNKNOWN (no money). WINNERS are printed and saved.
-- It saves everything on THIS computer and sends NOTHING to the backend by itself. You send it when you decide: `bash run.sh upload`, or `bash run.sh send` (read, then send), or `bash run.sh ask` (read, then 10 seconds to press U).
+- It saves everything on THIS computer. At the end of a run it waits **10 seconds**: press **U** to send everything to the backend; if you press nothing it exits and nothing is sent. You can also send later with `bash run.sh upload`, or read-and-send with `bash run.sh send`.
 - When there is a **signal**, it is printed with a beep and the alert (one email + one Telegram message) is sent to your backend at once. That alert is separate from sending the results.
 
 ## The rule (automation/observer/rules-of-engagement/rules.json)
@@ -24,9 +24,9 @@ To go back to bands that grow wider, set `firstBandWidth` 18, `bandGrowth` 1.7 a
 |---|---|
 | `bash run.sh setup` | one time: backend address and key |
 | `bash run.sh pull-odds` | download the percentiles Catalogue D collected |
-| `bash run.sh results` | the main job: ONE read, saved on this computer, then it exits at once. Nothing is sent. A signal is printed and alerted at once |
-| `bash run.sh send` | like results, then sends the saved results to the backend |
-| `bash run.sh ask` | like results, then waits 10 seconds for you to press **U** to send |
+| `bash run.sh results` | the main job: ONE read, saved on this computer, then 10 seconds to press **U** to send to the backend, then it exits. A signal is printed and alerted at once |
+| `bash run.sh send` | like results, then sends to the backend without asking |
+| `bash run.sh quick` | like results, but exits at once (no 10-second window) |
 | `bash run.sh loop` | NOT the default: reads every 10 minutes until you press **Q** (U = send, P = paper scoreboard) |
 | `bash run.sh show` | like results, with the browser window visible (to watch it work) |
 | `bash run.sh paper` | every signal so far and whether it hit |

@@ -1,11 +1,12 @@
 // CATALOGUE C: THE BUNDESLIGA RESULTS RECORDER (one option: HT/FT 1X, the team leads at half-time and the match is drawn).
 // Local first: it saves everything on THIS computer. Nothing goes to the backend unless YOU send it (bash run.sh upload).
 //   node results-run.js                 ONE read of the Bundesliga Results window: it saves the new rounds on THIS computer and EXITS at once.
-//                                       No timer, no waiting, nothing sent to the backend. Run it again when you want the next read
+//                                       At the end it waits 10 SECONDS for you to press U to send everything to the backend; if you do
+//                                       not press U it just exits and nothing is sent. No timer. Run it again when you want the next read
 //                                       (within 12 minutes: the Results window keeps only the last 10 rounds = 15 minutes).
 //                                       The one exception: if a SIGNAL appears it is printed (with a beep) and its alert (email + Telegram) is sent.
 //   node results-run.js --send          like the above, and the saved results are sent to the backend at the end
-//   node results-run.js --ask           like the above, and at the end waits 10 seconds for you to press U to send to the backend
+//   node results-run.js --no-ask        like the above, but exits at once, with no 10-second U window
 //   node results-run.js --loop          NOT the default: reads again and again every 10 minutes until you press Q (U = send, P = paper scoreboard)
 //   node results-run.js --upload        send what is saved here to the backend (no browser).   add --force to overwrite the backend
 //   node results-run.js --percentiles [TEAM]   see the saved percentiles: how they spread over the bands (and which band scheme covers most), a CSV, or one team
@@ -81,7 +82,7 @@ async function main() {
   const rules = loadRules(path.join(__dirname, 'automation', 'observer', 'rules-of-engagement', 'rules.json'));
   const once = !argv.includes('--loop');   // one read, then stop, unless --loop
   const sendAtEnd = argv.includes('--send');
-  const askToSend = argv.includes('--ask');
+  const askToSend = !argv.includes('--no-ask');   // the 10-second U window at the end is on by default
   const everyMin = Math.min(12, Math.max(1, Number(argValue(argv, '--every')) || leagues[0].everyMin));
   const evidenceDir = path.join(dir, 'evidence');
   fs.mkdirSync(evidenceDir, { recursive: true });
@@ -114,7 +115,7 @@ async function main() {
         return (await reader.readCards(league)).cards;
       }
     };
-    log(`Catalogue C (Bundesliga results), build 2026-12-04-c (${headless ? 'no window' : 'window shown'}): ${once ? 'one read, then it stops' : `a read every ${everyMin} minutes; U = send, P = paper scoreboard, Q = stop`}.`);
+    log(`Catalogue C (Bundesliga results), build 2026-12-04-d (${headless ? 'no window' : 'window shown'}): ${once ? 'one read, then it stops' : `a read every ${everyMin} minutes; U = send, P = paper scoreboard, Q = stop`}.`);
     if (!once && process.stdin.isTTY) {
       readline.emitKeypressEvents(process.stdin);
       process.stdin.setRawMode(true);
@@ -140,7 +141,7 @@ async function main() {
   } finally { await context.close().catch(() => {}); }
 
   if (once) {
-    console.log(`\nDone: saved on this computer, nothing sent. Run it again before ${new Date(Date.now() + 12 * 60000).toLocaleTimeString()} (the Results window keeps only the last 10 rounds = 15 minutes).`);
+    console.log(`\nDone: saved on this computer. Run it again before ${new Date(Date.now() + 12 * 60000).toLocaleTimeString()} (the Results window keeps only the last 10 rounds = 15 minutes).`);
     if (sendAtEnd) { if (!request) console.log('No backend is set up here, so nothing can be sent: bash run.sh setup'); else { console.log(''); await sendNow(); } }
     else if (askToSend && request && process.stdin.isTTY) {
       console.log('Press U now to send everything to the backend (any other key, or 10 seconds, to finish without sending).');
