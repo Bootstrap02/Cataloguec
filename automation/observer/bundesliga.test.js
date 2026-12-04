@@ -48,3 +48,16 @@ test('the two seasons rules: percentile 20 or below waits 2 seasons, above 20 wa
   assert.deepEqual([at(10).stake, at(30).stake], [500, 1000], 'stake targets are unchanged: 500 for the first band, 1000 for the second');
   assert.deepEqual(rules.specialCaps, [], 'no 6-0 cap in the Bundesliga projects');
 });
+
+test('a signal alert goes to /bundesliga/signal with an event id that is unique per season (so the same count of missed seasons later in the day still alerts)', async () => {
+  const { sendToBackend } = require('./signalCheck');
+  const sent = [];
+  const fetchImpl = async (url, options) => { sent.push({ url, body: JSON.parse(options.body), key: options.headers['x-sync-key'] }); return { status: 200 }; };
+  const signal = { league: 'bundesliga', team: 'BVB', optionId: 'HTFT_1X', missed: 2, stake: 500 };
+  const delivered = await sendToBackend({ url: 'https://backend.example/', key: 'k', project: 'Catalogue C', signals: [{ ...signal, season: 3 }, { ...signal, season: 6 }], fetchImpl });
+  assert.equal(delivered.length, 2);
+  assert.equal(sent[0].url, 'https://backend.example/bundesliga/signal');
+  assert.equal(sent[0].key, 'k');
+  assert.notEqual(sent[0].body.eventId, sent[1].body.eventId);
+  assert.match(sent[0].body.eventId, /\|s3$/);
+});

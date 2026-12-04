@@ -7,11 +7,12 @@ Records the results of the **Bundesliga** ("Kings Bundliga": 18 teams, 34 rounds
 It never bets, types or logs in. It only reads the Results window.
 
 ## What it does
-- Every 10 minutes it reads the Results window (the window keeps only the last 10 rounds = 15 minutes, so never wait more than 12).
+- Each run reads the Results window ONCE, saves it on this computer, and EXITS at once (no timer, no waiting). Run it again within 12 minutes (the window keeps only the last 10 rounds = 15 minutes). There is no timer unless you ask for `loop`.
 - For every team it counts the **completed seasons in a row without a 1X** and whether the 1X has shown up in the season being played.
 - When a team has missed enough seasons for its **percentile band** (percentiles come from Catalogue D) and the 1X has not shown up yet this season, it prints a **SIGNAL** with the percentile range, seasons needed vs missed, weeks left and the stake target.
 - **Paper tracking**: every signal is recorded and later settled HIT / MISS / UNKNOWN (no money). WINNERS are printed and saved.
-- It saves everything on THIS computer. You send it to the backend with **U**.
+- It saves everything on THIS computer and sends NOTHING to the backend by itself. You send it when you decide: `bash run.sh upload`, or `bash run.sh send` (read, then send), or `bash run.sh ask` (read, then 10 seconds to press U).
+- When there is a **signal**, it is printed with a beep and the alert (one email + one Telegram message) is sent to your backend at once. That alert is separate from sending the results.
 
 ## The rule (automation/observer/rules-of-engagement/rules.json)
 **Percentile 20 or below: 2 completed seasons without the 1X. Percentile above 20: 3 seasons (the maximum).** Then, while the 1X has not yet shown up in the season being played, a signal is printed with the stake target (N500 for the first group, N1000 for the second; change `baseStake` and `stakeStep` in rules.json). A Bundesliga season is about 51 minutes, so 12 hours hold about 14 seasons.
@@ -23,8 +24,10 @@ To go back to bands that grow wider, set `firstBandWidth` 18, `bandGrowth` 1.7 a
 |---|---|
 | `bash run.sh setup` | one time: backend address and key |
 | `bash run.sh pull-odds` | download the percentiles Catalogue D collected |
-| `bash run.sh results` | the main job: reads every 10 minutes. **U** = send to the backend, **P** = paper scoreboard, **Q** = stop |
-| `bash run.sh once` | one read, then stop |
+| `bash run.sh results` | the main job: ONE read, saved on this computer, then it exits at once. Nothing is sent. A signal is printed and alerted at once |
+| `bash run.sh send` | like results, then sends the saved results to the backend |
+| `bash run.sh ask` | like results, then waits 10 seconds for you to press **U** to send |
+| `bash run.sh loop` | NOT the default: reads every 10 minutes until you press **Q** (U = send, P = paper scoreboard) |
 | `bash run.sh show` | like results, with the browser window visible (to watch it work) |
 | `bash run.sh paper` | every signal so far and whether it hit |
 | `bash run.sh percentiles [TEAM]` | how the percentiles spread over the bands; `BVB` shows one team |

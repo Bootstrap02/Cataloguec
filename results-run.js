@@ -1,8 +1,12 @@
 // CATALOGUE C: THE BUNDESLIGA RESULTS RECORDER (one option: HT/FT 1X, the team leads at half-time and the match is drawn).
-// Local first: it saves everything on THIS computer; the backend is used only when you send (U) or pull.
-//   node results-run.js                 reads the Bundesliga Results window every 10 minutes, until you press Q or Ctrl-C.
-//                                       While it runs:  U = send everything to the backend now   P = the paper scoreboard   Q = stop
-//   node results-run.js --once          ONE read, then stop (at its end you can press U within 10 seconds to send)
+// Local first: it saves everything on THIS computer. Nothing goes to the backend unless YOU send it (bash run.sh upload).
+//   node results-run.js                 ONE read of the Bundesliga Results window: it saves the new rounds on THIS computer and EXITS at once.
+//                                       No timer, no waiting, nothing sent to the backend. Run it again when you want the next read
+//                                       (within 12 minutes: the Results window keeps only the last 10 rounds = 15 minutes).
+//                                       The one exception: if a SIGNAL appears it is printed (with a beep) and its alert (email + Telegram) is sent.
+//   node results-run.js --send          like the above, and the saved results are sent to the backend at the end
+//   node results-run.js --ask           like the above, and at the end waits 10 seconds for you to press U to send to the backend
+//   node results-run.js --loop          NOT the default: reads again and again every 10 minutes until you press Q (U = send, P = paper scoreboard)
 //   node results-run.js --upload        send what is saved here to the backend (no browser).   add --force to overwrite the backend
 //   node results-run.js --percentiles [TEAM]   see the saved percentiles: how they spread over the bands (and which band scheme covers most), a CSV, or one team
 //   node results-run.js --paper         the paper tracking: every signal so far, did it hit before its season ended (no money involved)
@@ -10,7 +14,7 @@
 //   node results-run.js --pull-odds     download the odds percentiles that the odds collector (Catalogue D) uploaded (needed to judge signals)
 //   node results-run.js --wipe          the morning wipe: the backend AND this computer's results (asks first)
 //   node results-run.js --show          open the browser window (default: none)
-//   node results-run.js --every 8       minutes between reads (the Results window keeps only the last 10 rounds = 15 minutes: never above 12)
+//   node results-run.js --loop --every 8   minutes between reads in loop mode (never above 12)
 // Never bets, types or logs in.
 process.env.AUTOMATION_MODE = 'betking-live';
 const fs = require('node:fs');
@@ -21,7 +25,7 @@ const { resolveLeagues } = require('./automation/observer/leagues');
 const { createResultsWindow } = require('./automation/observer/resultsWindow');
 const { createHttp } = require('./automation/observer/oddsTransfer');
 const { runCycle, uploadAll, pullAll, pullPercentiles, clearLocal, unsentCounts } = require('./automation/observer/runCycle');
-const { loadRules } = require('./automation/observer/signalCheck');
+const { loadRules, sendToBackend } = require('./automation/observer/signalCheck');
 const percentileView = require('./automation/observer/percentileView');
 const paper = require('./automation/observer/paperTrack');
 const { argValue, createLog, loadBackend, launchBrowser, listUrlFor } = require('./automation/observer/runtime');
@@ -75,7 +79,9 @@ async function main() {
   const config = createBetKingLiveConfig(process.env);
   const headless = !(argv.includes('--show') || process.env.OBSERVER_HEADLESS === 'no');
   const rules = loadRules(path.join(__dirname, 'automation', 'observer', 'rules-of-engagement', 'rules.json'));
-  const once = argv.includes('--once');
+  const once = !argv.includes('--loop');   // one read, then stop, unless --loop
+  const sendAtEnd = argv.includes('--send');
+  const askToSend = argv.includes('--ask');
   const everyMin = Math.min(12, Math.max(1, Number(argValue(argv, '--every')) || leagues[0].everyMin));
   const evidenceDir = path.join(dir, 'evidence');
   fs.mkdirSync(evidenceDir, { recursive: true });
@@ -83,6 +89,13 @@ async function main() {
   const { context } = await launchBrowser({ config, account: (argValue(argv, '--account') || 'observer').replace(/[^a-z0-9_-]/gi, ''), headless });
   let stop = false;
   let wake = () => {};
+  // a signal must TELL you: it is printed with a beep by the run, and here the alert (one email + one Telegram message per signal) goes to the backend at once
+  const alertSignals = async (report) => {
+    if (!backend) { console.log('  (no backend is set up here, so no email/Telegram alert was sent: bash run.sh setup)'); return; }
+    const signals = report.signals.map((signal) => ({ ...signal, season: report.leagues[signal.league]?.season }));
+    const delivered = await sendToBackend({ url: backend.url, key: backend.key, project: 'Catalogue C (Bundesliga results)', signals, log });
+    console.log(delivered.length ? `  ALERT sent (email + Telegram) for ${delivered.length} signal(s).` : '  The alert could NOT be delivered (the signal above is still valid). Check the backend: bash run.sh setup');
+  };
   const sendNow = async () => {
     if (!request) { console.log('No backend is set up here. Run:  bash run.sh setup'); return; }
     console.log('\nSending everything to the backend...');
@@ -101,7 +114,7 @@ async function main() {
         return (await reader.readCards(league)).cards;
       }
     };
-    log(`Catalogue C (Bundesliga results), build 2026-12-04-a (${headless ? 'no window' : 'window shown'}): ${once ? 'one read' : `a read every ${everyMin} minutes; U = send, P = paper scoreboard, Q = stop`}.`);
+    log(`Catalogue C (Bundesliga results), build 2026-12-04-c (${headless ? 'no window' : 'window shown'}): ${once ? 'one read, then it stops' : `a read every ${everyMin} minutes; U = send, P = paper scoreboard, Q = stop`}.`);
     if (!once && process.stdin.isTTY) {
       readline.emitKeypressEvents(process.stdin);
       process.stdin.setRawMode(true);
@@ -117,6 +130,7 @@ async function main() {
       const startedAt = Date.now();
       let report = null;
       try { report = await runCycle({ leagues, readLeague, dir, rules, log }); } catch (error) { log(`  this read failed: ${error.message}; the next one will try again.`); }
+      if (report && report.signals.length) await alertSignals(report);
       if (report && report.failed.length) log(`Pictures and page text of what went wrong: ${evidenceDir}   (run  bash run.sh show  to watch it work, and send me those files)`);
       if (once) break;
       const waitMs = Math.max(30000, everyMin * 60000 - (Date.now() - startedAt));
@@ -125,10 +139,14 @@ async function main() {
     }
   } finally { await context.close().catch(() => {}); }
 
-  if (once && request && process.stdin.isTTY) {
-    console.log('\nPress U now to send everything to the backend (any other key, or 10 seconds, to finish without sending).');
-    if ((await waitForKey(10)) === 'u') { console.log(''); paper.report({ dir, recent: 5 }).forEach((line) => console.log(line)); await sendNow(); }
-  } else if (!once && request) { await sendNow(); }
+  if (once) {
+    console.log(`\nDone: saved on this computer, nothing sent. Run it again before ${new Date(Date.now() + 12 * 60000).toLocaleTimeString()} (the Results window keeps only the last 10 rounds = 15 minutes).`);
+    if (sendAtEnd) { if (!request) console.log('No backend is set up here, so nothing can be sent: bash run.sh setup'); else { console.log(''); await sendNow(); } }
+    else if (askToSend && request && process.stdin.isTTY) {
+      console.log('Press U now to send everything to the backend (any other key, or 10 seconds, to finish without sending).');
+      if ((await waitForKey(10)) === 'u') { console.log(''); paper.report({ dir, recent: 5 }).forEach((line) => console.log(line)); await sendNow(); }
+    }
+  } else if (request) { await sendNow(); }
 }
 
 main().then(() => process.exit(0)).catch((error) => { console.error(`The run stopped: ${error.message}`); process.exit(1); });

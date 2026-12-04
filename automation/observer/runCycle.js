@@ -106,7 +106,7 @@ async function runCycle({ leagues, readLeague, dir, rules, log = console.log, no
   }
   report.unsent = unsentCounts(dir, leagues);
   const waitingToSend = Object.values(report.unsent).reduce((a, b) => a + b, 0);
-  log(`Not yet sent to the backend: ${waitingToSend} round(s). (Press U at the end of a run, or:  bash run.sh upload)`);
+  log(`Not yet sent to the backend: ${waitingToSend} round(s). (send them whenever you want:  bash run.sh upload)`);
   writeJson(path.join(dir, 'last-run.json'), { at: now().toISOString(), ...report });
   return report;
 }

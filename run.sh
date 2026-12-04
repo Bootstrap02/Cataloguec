@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # CATALOGUE C: the Bundesliga RESULTS recorder. Run from this folder:  bash run.sh <command>
-#   results      reads the Results window every 10 minutes until you press Q (U = send to the backend, P = paper scoreboard)
-#   once         ONE read, then stop
+#   results      ONE read of the Results window: saves on this computer and EXITS at once (nothing sent, no timer).
+#                Run it again for the next read. A signal is printed and alerted at once.
+#   send         like results, and sends the saved results to the backend at the end
+#   loop         NOT the default: reads every 10 minutes until you press Q (U = send, P = paper scoreboard)
 #   show         like results, with the browser window visible
+#   ask          like results, and waits 10 seconds at the end for U to send
 #   upload       send what is saved here to the backend           (bash run.sh upload --force overwrites the backend's copy)
 #   pull         make this computer the backend's copy (a new laptop)
 #   pull-odds    download the odds percentiles that Catalogue D collected
@@ -18,7 +21,10 @@ command -v node >/dev/null 2>&1 || { echo "Node.js is not installed or not on th
 CMD="${1:-results}"; shift || true
 case "$CMD" in
   results)     exec node results-run.js "$@" ;;
-  once)        exec node results-run.js --once "$@" ;;
+  once)        exec node results-run.js "$@" ;;
+  send)        exec node results-run.js --send "$@" ;;
+  ask)         exec node results-run.js --ask "$@" ;;
+  loop)        exec node results-run.js --loop "$@" ;;
   show)        exec node results-run.js --show "$@" ;;
   upload)      exec node results-run.js --upload "$@" ;;
   pull)        exec node results-run.js --pull "$@" ;;
@@ -35,5 +41,5 @@ case "$CMD" in
     [ -n "$FILES" ] || { echo "Nothing saved here yet."; exit 1; }
     (cd "$DIR" && tar -czf "$OUT" $FILES) && echo "Packed into $OUT"
     ;;
-  *) echo "Use: bash run.sh results | once | show | upload | pull | pull-odds | percentiles | paper | wipe | export | setup | test"; exit 1 ;;
+  *) echo "Use: bash run.sh results | send | ask | loop | show | upload | pull | pull-odds | percentiles | paper | wipe | export | setup | test"; exit 1 ;;
 esac
