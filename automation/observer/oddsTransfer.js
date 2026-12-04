@@ -4,7 +4,7 @@
 //                       meanwhile, so a restart loses nothing. If the upload fails it is retried at the next look
 //                       and carries on from the rounds already sent.
 //   pullLatestOdds      (the RESULTS RECORDER) asks for the newest complete cycle and keeps it locally.
-// Both talk to /betking/odds/* with the sync key; a sleeping free-tier backend gets up to 75 seconds to wake.
+// Both talk to /bundesliga/odds/* with the sync key; a sleeping free-tier backend gets up to 75 seconds to wake.
 const DEFAULT_DELAYS = [0, 3000, 8000];
 
 const { teamOptionOdds } = require('./rulesEngine');
@@ -82,7 +82,7 @@ function createOddsUploader({ url, key, league, store, log = () => {}, fetchImpl
       const todo = [...byWeek.keys()].filter((week) => !entry.weeks.includes(week)).sort((a, b) => a - b);
       for (let i = 0; i < todo.length; i += batch) {
         const part = todo.slice(i, i + batch);
-        const answer = await request('POST', '/betking/odds/weeks', { league: league.key, cycleId, weeks: part.map((week) => ({ week, fixtures: byWeek.get(week) })) });
+        const answer = await request('POST', '/bundesliga/odds/weeks', { league: league.key, cycleId, weeks: part.map((week) => ({ week, fixtures: byWeek.get(week) })) });
         if (answer.status !== 200) { log(`  [upload ${league.key}] not uploaded (${answer.status} ${answer.body?.message || ''}); it will be tried again at the next visit.`); progress[cycleId] = entry; store.saveState({ ...store.loadState(), uploadProgress: progress }); return { ok: false }; }
         entry.weeks.push(...part);
         sentAny = true;
@@ -93,7 +93,7 @@ function createOddsUploader({ url, key, league, store, log = () => {}, fetchImpl
         // the table the owner looks at: every team and every stake option with its odds, week by week
         const table = teamOptionOdds(store.readCycle(cycleId));
         const percentiles = percentilesFrom(table, league);
-        const answer = await request('POST', '/betking/odds/complete', { league: league.key, cycleId, weeks: finished.recorded, missing: finished.missing || [], partial: Boolean(finished.partial), table, percentiles });
+        const answer = await request('POST', '/bundesliga/odds/complete', { league: league.key, cycleId, weeks: finished.recorded, missing: finished.missing || [], partial: Boolean(finished.partial), table, percentiles });
         if (answer.status === 200) { entry.completeSent = true; log(`  [upload ${league.key}] cycle ${cycleId.slice(0, 16)} uploaded and marked COMPLETE (${finished.recorded.length} rounds).`); }
         else log(`  [upload ${league.key}] could not mark the cycle complete (${answer.status} ${answer.body?.message || ''}); it will be tried again.`);
       }
@@ -121,7 +121,7 @@ async function pullLatestOdds({ url, key, league, store, log = () => {}, fetchIm
   const request = createHttp({ url, key, fetchImpl, sleep });
   const state = store.loadState();
   const have = state.pulledCycleId ? `&have=${encodeURIComponent(state.pulledCycleId)}` : '';
-  const answer = await request('GET', `/betking/odds/latest?league=${league.key}${have}`);
+  const answer = await request('GET', `/bundesliga/odds/latest?league=${league.key}${have}`);
   if (answer.status !== 200) { log(`  [odds ${league.key}] could not ask the database (${answer.status} ${answer.body?.message || ''}).`); return { changed: false, ok: false }; }
   const body = answer.body || {};
   if (body.none || body.unchanged) return { changed: false, ok: true };

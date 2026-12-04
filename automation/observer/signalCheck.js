@@ -40,15 +40,15 @@ async function runSignalCheck({ leagues, dir, rulesFile, send, log = () => {} })
   return { met: all.length, sent: delivered.size };
 }
 
-// Delivers signals to the backend (/betking/signal): one email + one Telegram message each, never twice for the same id.
+// Delivers signals to the backend (/bundesliga/signal): one email + one Telegram message each, never twice for the same id.
 async function sendToBackend({ url, key, project, signals, log = () => {}, fetchImpl = globalThis.fetch, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const delivered = [];
   for (const signal of signals) {
-    const event = { eventId: `sig|${signal.league}|${signal.team}|${signal.optionId}|${signal.missed}|${signal.stake}`, project, occurredAt: new Date().toISOString(), signal };
+    const event = { eventId: `sig|${signal.league}|${signal.team}|${signal.optionId}|${signal.missed}|${signal.stake}|${new Date().toISOString().slice(0, 10)}|s${signal.season ?? ''}`, project, occurredAt: new Date().toISOString(), signal };
     for (const wait of [0, 3000, 8000]) {
       if (wait) await sleep(wait);
       try {
-        const response = await fetchImpl(`${String(url).replace(/\/+$/, '')}/betking/signal`, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-sync-key': key } : {}) }, body: JSON.stringify(event) });
+        const response = await fetchImpl(`${String(url).replace(/\/+$/, '')}/bundesliga/signal`, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-sync-key': key } : {}) }, body: JSON.stringify(event) });
         if (response.status === 200) { delivered.push(`${signal.league}|${signal.team}|${signal.optionId}`); break; }
         if (response.status >= 400 && response.status < 500 && response.status !== 429) { log(`  signal ${signal.team}: refused (${response.status}).`); break; }
       } catch (error) { /* try again */ }
