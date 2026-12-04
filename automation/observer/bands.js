@@ -8,8 +8,6 @@
 // The edges are rounded to whole numbers so the ranges read cleanly.
 // Old rules files that only have `bandWidth` (no `firstBandWidth`) still work: they give the old equal-width bands.
 
-const OPEN_ENDED = 100000;
-
 const widthOf = (rules) => {
   const width = Number(rules.firstBandWidth ?? rules.bandWidth);
   if (!Number.isFinite(width) || width <= 0) throw new Error('rules.json: "firstBandWidth" must be a number above 0');
@@ -39,10 +37,7 @@ function bandOf(percentile, rules) {
 
 // the range as the owner reads it: band 0 = "0-20", band 1 = "20-38", band 2 = "38-69" ... (above the first number, up to the second)
 function bandRange(band, rules) {
-  if (band <= 0) return `0-${bandEdge(0, rules)}`;
-  const low = bandEdge(band - 1, rules);
-  const high = bandEdge(band, rules);
-  return high >= OPEN_ENDED ? `${low}+` : `${low}-${high}`;   // a band that reaches 100000 or more is "everything above"
+  return band <= 0 ? `0-${bandEdge(0, rules)}` : `${bandEdge(band - 1, rules)}-${bandEdge(band, rules)}`;
 }
 
 // completed seasons without the option that a percentile in `band` needs (the optional rules.maxSeasons caps it; null = no cap)

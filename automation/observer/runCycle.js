@@ -12,8 +12,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { newTally, applyCard } = require('./tally');
 const { computeSignals, describeSignal } = require('./signals');
-const { resolveLeagues } = require('./leagues');
-const paper = require('./paperTrack');
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (error) { return fallback; } };
 const writeJson = (file, value) => { const temporary = `${file}.tmp`; fs.writeFileSync(temporary, `${JSON.stringify(value)}\n`); fs.renameSync(temporary, file); };
@@ -43,7 +41,7 @@ async function runCycle({ leagues, readLeague, dir, rules, log = console.log, no
   if (!stored) log('  No percentiles are saved on this computer yet, so no signal can be judged. Run:  bash run.sh pull-odds  (after the odds collector has uploaded a season).');
   else log(`  Percentiles saved here: downloaded ${stored.pulledAt || '?'}.`);
 
-  const report = { leagues: {}, signals: [], waiting: 0, noOdds: 0, failed: [], paper: { won: [], missed: [], unknown: [], added: [] } };
+  const report = { leagues: {}, signals: [], waiting: 0, noOdds: 0, failed: [] };
   for (const league of leagues) {
     let cards;
     try { cards = await readLeague(league); log(`  [${league.key}] read ${cards.length} round(s) from the Results window.`); } catch (error) { report.failed.push(league.key); log(`  [${league.key}] could not be read: ${String(error.message).split('\n')[0]}`); continue; }
@@ -67,16 +65,23 @@ async function runCycle({ leagues, readLeague, dir, rules, log = console.log, no
       if (event.type === 'season-not-counted') log(`  [${league.key}] season ${event.season} finished but does NOT count (${event.partial ? 'started after week 1' : 'weeks were missing'}).`);
     }
 
-    // saved on this computer, nothing else
+    // signals first, then everything is saved on this computer, nothing else
+    const found = computeSignals({ tally, league, percentiles: stored?.leagues?.[league.key]?.percentiles, rules });
+    tally.paperOpen = tally.paperOpen || {};
+    const fresh = [];
+    for (const signal of found.signals) {
+      const key = `${signal.team}|${signal.optionId}`;
+      if (tally.paperOpen[key]) continue;   // already recorded earlier in this season
+      tally.paperOpen[key] = { league: league.key, team: signal.team, teamName: signal.teamName, optionId: signal.optionId, season: tally.season, week: tally.lastWeek, percentile: signal.percentile, percentileRange: signal.bandRange, seasonsNeeded: signal.seasons, seasonsMissed: signal.missed };
+      signal.isNew = true;
+      fresh.push(signal);
+    }
+    const paperLines = [...fresh.map((signal) => ({ event: 'FIRED', ...tally.paperOpen[`${signal.team}|${signal.optionId}`] })), ...events.filter((event) => event.type === 'paper').map(({ type, outcome, ...rest }) => ({ event: outcome, league: league.key, ...rest }))];
+    if (paperLines.length) fs.appendFileSync(path.join(dir, 'paper-log.ndjson'), `${paperLines.map((line) => JSON.stringify({ at: now().toISOString(), ...line })).join('\n')}\n`);
+    for (const line of paperLines.filter((entry) => entry.event === 'HIT' || entry.event === 'MISS')) log(`  [${league.key}] paper result: ${line.event} for ${line.teamName} (fired in week ${line.week}${line.resolvedWeek ? `, showed up in week ${line.resolvedWeek}` : ', the season ended without it'}).`);
     const f = files(dir, league.key);
     if (applied.length) fs.appendFileSync(f.results, `${applied.map((card) => JSON.stringify({ league: league.key, leagueId: String(card.leagueId), week: card.week, savedAt: now().toISOString(), matches: card.rows.map((row) => ({ home: row.home, away: row.away, ht: row.ht, ft: row.ft })) })).join('\n')}\n`);
     saveTally(dir, league, tally, base.baseVersion, now);
-
-    // paper tracking: settle the signals shown in earlier runs with what this run saw, then record the signals shown now
-    const settled = paper.settle({ dir, league, events, now });
-    for (const key of ['won', 'missed', 'unknown']) report.paper[key].push(...settled[key]);
-    const found = computeSignals({ tally, league, percentiles: stored?.leagues?.[league.key]?.percentiles, rules });
-    report.paper.added.push(...paper.register({ dir, league, tally, signals: found.signals, now }));
     report.signals.push(...found.signals);
     report.waiting += found.waiting.length;
     report.noOdds += found.noOdds.length;
@@ -85,25 +90,13 @@ async function runCycle({ leagues, readLeague, dir, rules, log = console.log, no
   }
 
   log('');
-  if (report.paper.won.length) {
-    log(`*** ${report.paper.won.length} WINNER(S): signals shown earlier that have now landed ***\u0007`);
-    for (const entry of report.paper.won) log(`  WINNER  ${paper.describeWin(entry)}`);
-    log('(every winner is saved in winners-log.ndjson)');
-    log('');
-  }
-  for (const entry of report.paper.missed) log(`  season over, no hit: ${entry.teamName} (${entry.leagueName}) ${entry.option} (entered week ${entry.firedWeek}, range ${entry.bandRange}, stake target N${entry.stake})`);
-  for (const entry of report.paper.unknown) log(`  could not be settled: ${entry.teamName} (${entry.leagueName}) ${entry.option}: ${entry.note}`);
   if (report.signals.length) {
-    log(`*** ${report.signals.length} SIGNAL(S) READY TO PLACE ***\u0007`);
-    for (const signal of report.signals) for (const line of describeSignal(signal)) log(line);
+    log(`*** ${report.signals.length} SIGNAL(S) ***\u0007   (${report.signals.filter((signal) => signal.isNew).length} new this run; every new one is in paper-log.ndjson)`);
+    for (const signal of report.signals) for (const line of describeSignal(signal)) log(`${line}${signal.isNew && line === describeSignal(signal)[0] ? '   <-- NEW' : ''}`);
   } else log('No signal this time.');
   if (report.waiting) log(`${report.waiting} option(s) have missed some seasons but not enough for their percentile yet.`);
   if (report.noOdds) log(`${report.noOdds} option(s) have missed 2+ seasons but have no percentile saved here.`);
   if (report.failed.length) log(`NOT READ this time: ${report.failed.join(', ')}. Run again soon: the window keeps only about 30 minutes.`);
-  if (report.paper.added.length) {   // a permanent record of every entry point, written once, when the signal first shows in a season, with its conditions
-    fs.appendFileSync(path.join(dir, 'signals-log.ndjson'), `${report.paper.added.map((entry) => JSON.stringify({ at: entry.firedAt, league: entry.league, team: entry.team, teamName: entry.teamName, option: entry.option, optionId: entry.optionId, percentile: entry.percentile, percentileRange: entry.bandRange, band: entry.band, seasonsNeeded: entry.seasonsNeeded, seasonsMissed: entry.seasonsMissed, season: entry.season, week: entry.firedWeek, weeksLeft: entry.weeksLeft, stake: entry.stake, baseStake: entry.base, multiplier: entry.multiplier, special: entry.special })).join('\n')}\n`);
-    log(`(${report.paper.added.length} new entry point(s) saved in signals-log.ndjson with their conditions)`);
-  }
   report.unsent = unsentCounts(dir, leagues);
   const waitingToSend = Object.values(report.unsent).reduce((a, b) => a + b, 0);
   log(`Not yet sent to the backend: ${waitingToSend} round(s). (Press U at the end of a run, or:  bash run.sh upload)`);
@@ -175,35 +168,31 @@ async function pullPercentiles({ request, dir, log = console.log, now = () => ne
 // the morning wipe, local side: every result, tally and sync file kept here (the downloaded percentiles stay)
 function clearLocal(dir) {
   let removed = 0;
-  paper.abandonOpen(dir);   // the open paper signals can no longer be settled: they become UNKNOWN (the paper ledger itself is kept)
   try { for (const file of fs.readdirSync(dir)) if (/^(tally|results|sync)-.*\.(json|ndjson)$/.test(file) || file === 'last-run.json') { fs.rmSync(path.join(dir, file)); removed += 1; } } catch (error) { /* nothing there */ }
   return removed;
 }
 
-// The big teams' 6-0 watch: which of the listed teams have NOT had a 6-0 win since the last wipe (the day so far). Read from the saved tallies.
-function sixNilReport({ dir, rules }) {
-  const cap = (rules.specialCaps || []).find((item) => item.optionId === 'CS_6-0');
-  const lines = [];
-  if (!cap) return lines;
-  const without = [];
-  const withSix = [];
-  for (const leagueKey of Object.keys(cap.teams)) {
-    const [league] = resolveLeagues(leagueKey);
-    const label = league.name.replace(/\s*\(.*\)/, '');
-    const saved = readJson(files(dir, leagueKey).tally, null);
-    const tally = saved?.tally;
-    for (const team of cap.teams[leagueKey]) {
-      const name = league.names?.[team] || team;
-      const entry = tally?.teams?.[team];
-      if (entry?.sixNil?.count) withSix.push(`  ${name} (${label}): ${entry.sixNil.count} x 6-0 so far, latest in season ${entry.sixNil.season}, week ${entry.sixNil.week}`);
-      else without.push(`  ${name} (${label}): no 6-0 yet, ${entry?.missed?.['CS_6-0'] || 0} of ${cap.maxSeasons} completed seasons missed${tally?.season ? ` (now in season ${tally.season}, week ${tally.lastWeek}/${league.weeks})` : ' (nothing recorded yet)'}`);
-    }
+// PAPER RESULTS: every signal that fired, and what became of it (HIT = the option showed up before the season ended, MISS = the season
+// ended without it, VOID = the season could not be followed to its end). Read from paper-log.ndjson, which a wipe never deletes.
+function paperReport({ dir }) {
+  const rows = readLines(path.join(dir, 'paper-log.ndjson')).map((line) => { try { return JSON.parse(line); } catch (error) { return null; } }).filter(Boolean);
+  if (!rows.length) return ['PAPER RESULTS: no signal has fired yet, so there is nothing to report.'];
+  const fired = rows.filter((row) => row.event === 'FIRED');
+  const hit = rows.filter((row) => row.event === 'HIT');
+  const miss = rows.filter((row) => row.event === 'MISS');
+  const voided = rows.filter((row) => row.event === 'VOID');
+  const settled = hit.length + miss.length;
+  const lines = [`PAPER RESULTS (every signal that fired, no money involved): ${fired.length} fired, ${hit.length} HIT, ${miss.length} MISS, ${voided.length} void, ${fired.length - settled - voided.length} still open.`];
+  if (settled) lines.push(`Hit rate so far: ${hit.length} of ${settled} settled = ${Math.round((1000 * hit.length) / settled) / 10}%`);
+  const tiers = new Map();
+  for (const row of rows.filter((entry) => entry.event === 'HIT' || entry.event === 'MISS')) {
+    const tier = tiers.get(row.percentileRange) || { hit: 0, miss: 0 };
+    tier[row.event === 'HIT' ? 'hit' : 'miss'] += 1;
+    tiers.set(row.percentileRange, tier);
   }
-  lines.push('6-0 WATCH (since the last wipe, as of now):');
-  lines.push(without.length ? `Big teams WITHOUT a 6-0 win (${without.length}):` : 'Every listed big team has had a 6-0 win.');
-  lines.push(...without);
-  if (withSix.length) { lines.push(`Big teams that HAVE had a 6-0 win (${withSix.length}):`); lines.push(...withSix); }
+  for (const [range, tier] of tiers) lines.push(`  percentile ${range}: ${tier.hit} hit, ${tier.miss} miss`);
+  for (const row of hit.slice(-5)) lines.push(`  latest hit: ${row.teamName} (${row.league}) in season ${row.season}, week ${row.resolvedWeek} (fired in week ${row.week})`);
   return lines;
 }
 
-module.exports = { sixNilReport, runCycle, uploadAll, pullAll, pullPercentiles, clearLocal, unsentCounts, loadTally };
+module.exports = { paperReport, runCycle, uploadAll, pullAll, pullPercentiles, clearLocal, unsentCounts, loadTally };

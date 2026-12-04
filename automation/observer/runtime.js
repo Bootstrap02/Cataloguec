@@ -14,7 +14,7 @@ function createLog(dir, name = 'observer') {
   return (line) => { console.log(line); try { fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).replace(/\n/g, ' / ')}\n`); } catch (error) { /* the screen has it */ } };
 }
 
-// the backend address and key written by `bash run.sh setup` (laliga-sync.json) — or null
+// the backend address and key written by `npm run laliga:sync-setup` (laliga-sync.json) — or null
 function loadBackend(rootDir, argv) {
   if (argv.includes('--no-sync')) return null;
   try {

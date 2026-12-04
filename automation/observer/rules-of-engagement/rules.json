@@ -1,24 +1,6 @@
 {
-  "_about": "RULES OF ENGAGEMENT for the Bundesliga projects (one option: HT/FT 1X, the team leads at half-time and the match is drawn). When a team has MISSED the option for enough completed seasons, and the option's percentile (the average of the highest quarter of its odds, from the odds collector) falls in a band that needs that many seasons, AND the option has not yet shown up this season, a signal is printed with the stake target. A Bundesliga season is about 51 minutes, so a 12-hour day holds about 14 seasons.",
-  "multiplier": 1,
-  "_multiplier": "Every stake target is multiplied by this. 1 = the normal stakes. Set 2 and 500 becomes 1000, and so on up the whole ladder.",
-  "firstBandUpTo": 20,
-  "_firstBandUpTo": "THE TWO-RULE VERSION for the Bundesliga 1X: a percentile of 20 or below waits 2 completed seasons without the option; a percentile ABOVE 20 waits 3 (the maximum).",
-  "firstBandWidth": 1000000,
-  "_firstBandWidth": "Huge on purpose: everything above 20 is one single band (shown as 20+), so there is no band above 3 seasons.",
-  "bandGrowth": 1,
-  "_bandGrowth": "1 = no growth (there is only one band above 20). To go back to bands that grow wider, set e.g. firstBandWidth 18 and bandGrowth 1.7 and maxSeasons null.",
-  "firstBandSeasons": 2,
-  "extraSeasonsPerBand": 1,
-  "_seasons": "Completed seasons in a row without the option: 2 in band 0, 3 in band 1, 4 in band 2, ... (firstBandSeasons + band x extraSeasonsPerBand). The seasons can keep growing.",
-  "maxSeasons": 3,
-  "_maxSeasons": "The most seasons any option ever needs: 3. Percentile 20 or below = 2 seasons, above 20 = 3.",
-  "baseStake": 500,
-  "stakeStep": 500,
-  "stakeCap": 2500,
-  "_stake": "The stake target is baseStake + band x stakeStep (500, 1000, 1500, 2000, 2500) and never goes above stakeCap: the seasons keep growing but the money stops at 2500.",
-  "capAppliesTo": "base",
-  "_capAppliesTo": "base = the 2500 cap applies to the ladder and the multiplier is applied after it (2500 x 2 = 5000). final = the 2500 cap applies AFTER the multiplier (the target never goes above 2500 at all).",
-  "_special": "No special caps for the Bundesliga projects (only the HT/FT 1X option is recorded). Put an entry here only if you ever add an option that needs its own season cap.",
-  "specialCaps": []
+  "_about": "RULES OF ENGAGEMENT. Only the HT/FT 1X option is followed (a team leads at half-time and the match ends in a draw). A signal = that option has been MISSING for `seasons` completed seasons in a row (3), or `lowSeasons` (2) when the option's percentile is BELOW `lowPercentileBelow` (20). The percentile is the average of the highest quarter of the team's 38 odds (35 in Kings Champions). Change a number here and the next run uses it. The saved tallies hold only counts of missed seasons, so changing these numbers never harms saved data.",
+  "lowPercentileBelow": 20,
+  "lowSeasons": 2,
+  "seasons": 3
 }
